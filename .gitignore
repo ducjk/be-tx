@@ -1,0 +1,15 @@
+# Các file log
+*.log
+
+# Thư mục node_modules
+node_modules/
+
+# File build
+build/
+dist/
+
+# File cấu hình cá nhân (VS Code)
+.vscode/
+
+# File tạm thời (Windows)
+*.tmp
