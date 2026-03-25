@@ -2,7 +2,7 @@ const puppeteer = require('puppeteer-core');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
-const TelegramBot = require('node-telegram-bot-api');
+// const TelegramBot = require('node-telegram-bot-api');
 
 // Khởi tạo ứng dụng Express
 const app = express();
@@ -15,11 +15,13 @@ const prevData = {
     number: '0'
 }
 
-const token = '6552387368:AAGeVS3ziALp9-_G6jcZDv9eFlRxbTyZ664';
-const idGroup = -5066680060
-const idBot = '6552387368'
+let listNumber = []
 
-const bot = new TelegramBot(token, {polling: true});
+// const token = '6552387368:AAGeVS3ziALp9-_G6jcZDv9eFlRxbTyZ664';
+// const idGroup = -5066680060
+// const idBot = '6552387368'
+
+// const bot = new TelegramBot(token, {polling: true});
 
 // Sử dụng middleware CORS
 app.use(cors());
@@ -32,7 +34,7 @@ const connectMongo = () => {
     db = mongoose.connection;
 
     db.on('error', console.error.bind(console, 'Lỗi kết nối MongoDB:'));
-    db.once('open', function() {
+    db.once('open', function () {
         console.log('Đã kết nối đến MongoDB');
     });
 }
@@ -40,12 +42,12 @@ const connectMongo = () => {
 connectMongo()
 
 const addData = async (input) => {
-        try {
-            const newData = new Data(input);
-            await newData.save();
-        } catch (err) {
-            console.log('them that bai: ', err);
-        }
+    try {
+        const newData = new Data(input);
+        await newData.save();
+    } catch (err) {
+        console.log('them that bai: ', err);
+    }
 }
 
 const getData = async (page) => {
@@ -77,6 +79,57 @@ const getData = async (page) => {
         console.log('error: ', error);
     }
 }
+
+const getDataNum = async (page) => {
+    try {
+        const dataNumber = await page.$$eval('.openNum', elements => {
+            dataNumber = elements.map(els => {
+                return {
+                    els: els.innerText
+                }
+                //     console.log(els)
+            })
+
+            return dataNumber
+        })
+
+
+        dataNumber.shift()
+        dataNumber.pop()
+        dataNumber.pop()
+        dataNumber.pop()
+
+
+        let listNumber = []
+
+        dataNumber.forEach(el => {
+            let arr = el.els.split(',')
+            arr.forEach(num => {
+                // listNumber.push(num.slice(0, 2))
+                // listNumber.push(num.slice(1, 3))
+                // listNumber.push(num.slice(2, 4))
+                // listNumber.push(num.slice(-2))
+
+                for (let i = 0; i < num.length - 1; i++) {
+                    listNumber.push(num.substring(i, i + 2));
+                }
+            })
+
+
+
+        });
+
+
+        const uniqueArr = [...new Set(listNumber)];
+
+        return uniqueArr
+
+    } catch (error) {
+        console.log('error: ', error);
+    }
+}
+
+
 
 (async () => {
     try {
@@ -115,12 +168,14 @@ const getData = async (page) => {
         setInterval(async () => {
 
             dataPresent = await getData(page)
+            listNumber = await getDataNum(page)
+
             if (dataPresent) {
                 if (dataPresent.title.length > 0 && dataPresent.number.length > 0) {
                     if (prevData.title != dataPresent.title) {
                         prevData.title = dataPresent.title
                         prevData.number = dataPresent.number
-                        await addData(dataPresent)
+                        await addData({ ...dataPresent, listNumber })
 
                     }
                 }
@@ -166,17 +221,54 @@ app.get('/api/data', async (req, res) => {
     }
 });
 
-app.get('/play', async (req, res) => {
-
+app.get('/api/list-number', async (req, res) => {
     try {
-        let title = req.query.title
-        bot.sendMessage(idGroup, `${title}`);
-        // const lastFiveRecords = await Data.find().sort({ _id: -1 }).limit(2000); // Sắp xếp theo _id (theo thứ tự giảm dần) và giới hạn kết quả là 5 bản ghi cuối cùng
-        res.json(`da call: ${title}`);
+        res.json(listNumber);
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
 });
+
+
+app.get('/api/datas', async (req, res) => {
+    try {
+        const lastFiveRecords = await Data.find().sort({ _id: -1 }); // Sắp xếp theo _id (theo thứ tự giảm dần) và giới hạn kết quả là 5 bản ghi cuối cùng
+        res.json(lastFiveRecords);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// app.get('/play', async (req, res) => {
+
+//     try {
+//         let title = req.query.title
+//         bot.sendMessage(idGroup, `${title}`);
+//         // const lastFiveRecords = await Data.find().sort({ _id: -1 }).limit(2000); // Sắp xếp theo _id (theo thứ tự giảm dần) và giới hạn kết quả là 5 bản ghi cuối cùng
+//         res.json(`da call: ${title}`);
+//     } catch (err) {
+//         res.status(500).json({ message: err.message });
+//     }
+// });
+
+app.get('/api/data/by-date', async (req, res) => {
+    try {
+        const date = req.query.date; // 20260130
+
+        if (!date || date.length !== 8) {
+            return res.status(400).json({ message: 'date must be YYYYMMDD' });
+        }
+
+        const records = await Data.find({
+            title: { $regex: `^${date}` }
+        }).sort({ _id: -1 });
+
+        res.json(records);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 
 
 // Khởi động máy chủ
